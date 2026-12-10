@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>محاكي دوائر تقويم القدرة الكهربائية — TD3 &amp; TD4</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Tajawal', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0f172a;
+      color: #f1f5f9;
+    }
+    .ltr-num {
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-family: 'Inter', monospace;
+    }
+    input[type="range"] {
+      accent-color: #38bdf8;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
+
+  <!-- Header -->
+  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400 font-bold text-lg">
+          ⚡
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold text-white leading-tight">محاكي دوائر إلكترونيك القدرة (TD3 &amp; TD4)</h1>
+          <p class="text-xs text-slate-400">استجابة لحظية لتعديل القيم ورسم المنحنيات وحساب القيم المتوسطة والفعالة</p>
+        </div>
+      </div>
+
+      <!-- Preset Quick Buttons -->
+      <div class="flex flex-wrap items-center gap-1.5" id="topologyTabs">
+        <button type="button" data-topo="p2_mixte" class="topo-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition border">
+          TD4 Exo 1: P2 Mixte (Th₁+D₁)
+        </button>
+        <button type="button" data-topo="pd2_rle" class="topo-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition border">
+          TD4 Exo 2: PD2 (R / R-E / R-L-E)
+        </button>
+        <button type="button" data-topo="pd2_mixte" class="topo-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition border">
+          PD2 Mixte (جسر نصف محكوم)
+        </button>
+        <button type="button" data-topo="p1_rl" class="topo-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition border">
+          TD3 Exo 1: P1 (نصف موجة + DRL)
+        </button>
+        <button type="button" data-topo="pd2_p2_rl" class="topo-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition border">
+          TD3 Exo 2/3: PD2 / P2 (حمل R-L)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-[1600px] mx-auto px-4 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- Controls & Schematic Column -->
+    <aside class="lg:col-span-4 xl:col-span-3 lg:sticky lg:top-[76px] lg:self-start lg:max-h-[calc(100vh-88px)] lg:overflow-y-auto space-y-4 pr-0.5">
+
+      <!-- Parameters Panel -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4 shadow-lg">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <h2 class="text-base font-bold text-sky-400">معاملات الدائرة (تعديل لحظي)</h2>
+          <button type="button" id="resetPresetBtn" class="text-xs px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+            إعادة لقيم التمرين
+          </button>
+        </div>
+
+        <!-- Vmax & Veff -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center text-sm">
+            <label for="vmaxInput" class="text-slate-300 font-medium">الجهد الأعظمي <span class="ltr-num text-sky-300">V<sub>max</sub> (V)</span></label>
+            <div class="flex items-center gap-1.5">
+              <input type="number" id="vmaxNum" min="1" max="1000" step="1" class="ltr-num w-20 bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-sky-500" />
+              <span class="text-xs text-slate-400 ltr-num" id="veffBadge">V<sub>eff</sub>=84.9V</span>
+            </div>
+          </div>
+          <input type="range" id="vmaxInput" min="10" max="600" step="1" class="w-full cursor-pointer" />
+        </div>
+
+        <!-- Frequency f -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center text-sm">
+            <label for="freqInput" class="text-slate-300 font-medium">التردد <span class="ltr-num text-sky-300">f (Hz)</span></label>
+            <input type="number" id="freqNum" min="10" max="400" step="1" class="ltr-num w-20 bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-sky-500" />
+          </div>
+          <input type="range" id="freqInput" min="10" max="200" step="5" class="w-full cursor-pointer" />
+        </div>
+
+        <!-- Resistance R -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center text-sm">
+            <label for="rInput" class="text-slate-300 font-medium">المقاومة <span class="ltr-num text-sky-300">R (Ω)</span></label>
+            <input type="number" id="rNum" min="0.5" max="500" step="0.5" class="ltr-num w-20 bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-sky-500" />
+          </div>
+          <input type="range" id="rInput" min="1" max="200" step="0.5" class="w-full cursor-pointer" />
+        </div>
+
+        <!-- Inductance L & L -> infinity -->
+        <div class="space-y-2 pt-1 border-t border-slate-800/80">
+          <div class="flex items-center justify-between">
+            <label for="lInput" class="text-slate-300 text-sm font-medium">المحاثة <span class="ltr-num text-sky-300">L (mH)</span></label>
+            <label class="inline-flex items-center gap-1.5 text-xs text-amber-300 cursor-pointer select-none bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">
+              <input type="checkbox" id="lInfCheck" class="rounded accent-amber-400" />
+              <span class="ltr-num font-semibold">L → ∞</span>
+            </label>
+          </div>
+          <div id="lSliderWrap" class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <span class="text-xs text-slate-400">قيمة محدودة (mH)</span>
+              <input type="number" id="lNum" min="0" max="5000" step="5" class="ltr-num w-20 bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-sky-500" />
+            </div>
+            <input type="range" id="lInput" min="0" max="500" step="5" class="w-full cursor-pointer" />
+          </div>
+        </div>
+
+        <!-- Firing angle alpha (for controlled/half-controlled) -->
+        <div id="alphaGroup" class="space-y-1.5 pt-1 border-t border-slate-800/80">
+          <div class="flex justify-between items-center text-sm">
+            <label for="alphaInput" class="text-slate-300 font-medium">زاوية القدح <span class="ltr-num text-emerald-300">α</span></label>
+            <div class="flex items-center gap-1.5">
+              <input type="number" id="alphaNum" min="0" max="180" step="1" class="ltr-num w-16 bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-emerald-500" />
+              <span class="text-xs text-slate-400 ltr-num" id="alphaRadLabel">(π/6)</span>
+            </div>
+          </div>
+          <input type="range" id="alphaInput" min="0" max="180" step="1" class="w-full cursor-pointer" />
+        </div>
+
+        <!-- Back EMF E (for R-E / R-L-E) -->
+        <div id="emfGroup" class="space-y-1.5 pt-1 border-t border-slate-800/80">
+          <div class="flex justify-between items-center text-sm">
+            <label for="emfInput" class="text-slate-300 font-medium">القوة المحركة <span class="ltr-num text-rose-300">E (V)</span></label>
+            <input type="number" id="emfNum" min="0" max="500" step="1" class="ltr-num w-20 bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-rose-500" />
+          </div>
+          <input type="range" id="emfInput" min="0" max="400" step="5" class="w-full cursor-pointer" />
+        </div>
+
+        <!-- Transformer Leakage Ls (for TD4 Exo 1) -->
+        <div id="lsGroup" class="space-y-1.5 pt-1 border-t border-slate-800/80">
+          <div class="flex justify-between items-center text-sm">
+            <label for="lsInput" class="text-slate-300 font-medium">محاثة المحول <span class="ltr-num text-violet-300">L<sub>s</sub> (mH)</span></label>
+            <input type="number" id="lsNum" min="0" max="100" step="1" class="ltr-num w-20 bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-violet-500" />
+          </div>
+          <input type="range" id="lsInput" min="0" max="50" step="1" class="w-full cursor-pointer" />
+        </div>
+
+        <!-- P1 DRL Toggle -->
+        <div id="drlGroup" class="pt-1 border-t border-slate-800/80 flex items-center justify-between">
+          <span class="text-sm text-slate-300 font-medium">ديود العجلة الحرة (DRL)</span>
+          <label class="inline-flex items-center gap-2 cursor-pointer text-xs bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">
+            <input type="checkbox" id="drlCheck" class="accent-sky-400" />
+            <span id="drlLabel">مُفعّل</span>
+          </label>
+        </div>
+
+        <!-- P2 vs PD2 Toggle for TD3 Exo 2/3 -->
+        <div id="p2ModeGroup" class="pt-1 border-t border-slate-800/80 flex items-center justify-between">
+          <span class="text-sm text-slate-300 font-medium">نوع التركيب</span>
+          <select id="p2ModeSelect" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-sky-500">
+            <option value="pd2">PD2 (جسر 4 ديودات)</option>
+            <option value="p2">P2 (محول بنقطة وسطى)</option>
+          </select>
+        </div>
+
+      </section>
+
+      <!-- Live Circuit Schematic -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-sm font-bold text-slate-200">مخطط الدائرة الكهربائية</h3>
+          <span class="text-[11px] text-sky-400 ltr-num" id="topoBadge">P2 Mixte</span>
+        </div>
+        <div id="schematicBox" class="bg-slate-950 rounded-xl border border-slate-800/80 p-2 flex items-center justify-center">
+          <!-- Dynamic SVG rendered by JS -->
+        </div>
+      </section>
+
+      <!-- Formulas & Notes Card -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg space-y-2">
+        <h3 class="text-sm font-bold text-slate-200">القوانين المطبقة</h3>
+        <div id="formulaBox" class="text-xs text-slate-300 space-y-1.5 leading-relaxed ltr-num text-left"></div>
+      </section>
+
+    </aside>
+
+    <!-- Metrics & Waveforms Column -->
+    <div class="lg:col-span-8 xl:col-span-9 space-y-5">
+
+      <!-- KPI Readouts Grid -->
+      <section class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3" id="kpiGrid">
+        <!-- Populated by JS -->
+      </section>
+
+      <!-- Secondary Component Metrics -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm" id="subMetricsBar">
+        <!-- Populated by JS -->
+      </section>
+
+      <!-- Waveforms Grid -->
+      <section class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+
+        <!-- Chart 1: V_source, V_ch, V_ch_moy -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 class="text-sm font-bold text-white">1. جهد المصدر <span class="ltr-num text-slate-400">V<sub>s</sub>(t)</span>، جهد الحمل <span class="ltr-num text-sky-400">V<sub>ch</sub>(t)</span>، والجهد المتوسط <span class="ltr-num text-amber-400">V<sub>ch moy</sub></span></h3>
+          </div>
+          <div class="relative h-64 sm:h-72" dir="ltr">
+            <canvas id="chartVoltage"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 2: I_ch(t) and I_ch_moy -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 class="text-sm font-bold text-white">2. تيار الحمل <span class="ltr-num text-emerald-400">I<sub>ch</sub>(t)</span> والتيار المتوسط <span class="ltr-num text-amber-400">I<sub>ch moy</sub></span></h3>
+          </div>
+          <div class="relative h-64 sm:h-72" dir="ltr">
+            <canvas id="chartCurrent"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 3: Source Current I_source(t) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 class="text-sm font-bold text-white">3. تيار المصدر <span class="ltr-num text-violet-400">I<sub>source</sub>(t)</span> وتيار الديود <span class="ltr-num text-cyan-400">I<sub>D1</sub>(t)</span></h3>
+          </div>
+          <div class="relative h-64 sm:h-72" dir="ltr">
+            <canvas id="chartSourceCurrent"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 4: V_D1(t) and V_Th1(t) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 class="text-sm font-bold text-white">4. جهد الديود الأول <span class="ltr-num text-rose-400">V<sub>D1</sub>(t)</span> <span id="vthTitlePart" class="ltr-num text-orange-300"></span></h3>
+          </div>
+          <div class="relative h-64 sm:h-72" dir="ltr">
+            <canvas id="chartDiodeVoltage"></canvas>
+          </div>
+        </div>
+
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    // Presets matching TD3 & TD4 exactly
+    const PRESETS = {
+      p2_mixte: {
+        name: 'TD4 Exo 1: P2 Mixte (Th₁+D₁)',
+        vmax: 120,
+        freq: 50,
+        R: 10,
+        L: 100,
+        lInf: true,
+        E: 0,
+        alpha: 30,
+        ls: 0,
+        drl: false,
+        p2Mode: 'pd2'
+      },
+      pd2_rle: {
+        name: 'TD4 Exo 2: PD2 (R / R-E / R-L-E)',
+        vmax: 400,
+        freq: 50,
+        R: 15,
+        L: 0,
+        lInf: false,
+        E: 150,
+        alpha: 0,
+        ls: 0,
+        drl: false,
+        p2Mode: 'pd2'
+      },
+      pd2_mixte: {
+        name: 'PD2 Mixte (جسر نصف محكوم)',
+        vmax: 120,
+        freq: 50,
+        R: 10,
+        L: 100,
+        lInf: true,
+        E: 0,
+        alpha: 90,
+        ls: 0,
+        drl: false,
+        p2Mode: 'pd2'
+      },
+      p1_rl: {
+        name: 'TD3 Exo 1: P1 (نصف موجة + DRL)',
+        vmax: +(45 * Math.SQRT2).toFixed(2),
+        freq: 50,
+        R: 100,
+        L: 100,
+        lInf: false,
+        E: 0,
+        alpha: 0,
+        ls: 0,
+        drl: true,
+        p2Mode: 'pd2'
+      },
+      pd2_p2_rl: {
+        name: 'TD3 Exo 2/3: PD2 / P2 (حمل R-L)',
+        vmax: +(45 * Math.SQRT2).toFixed(2),
+        freq: 50,
+        R: 100,
+        L: 100,
+        lInf: false,
+        E: 0,
+        alpha: 0,
+        ls: 0,
+        drl: false,
+        p2Mode: 'pd2'
+      }
+    };
+
+    const state = {
+      topo: 'p2_mixte',
+      ...PRESETS.p2_mixte
+    };
+
+    // DOM Elements
+    const els = {
+      vmaxInput: document.getElementById('vmaxInput'),
+      vmaxNum: document.getElementById('vmaxNum'),
+      veffBadge: document.getElementById('veffBadge'),
+      freqInput: document.getElementById('freqInput'),
+      freqNum: document.getElementById('freqNum'),
+      rInput: document.getElementById('rInput'),
+      rNum: document.getElementById('rNum'),
+      lInput: document.getElementById('lInput'),
+      lNum: document.getElementById('lNum'),
+      lInfCheck: document.getElementById('lInfCheck'),
+      lSliderWrap: document.getElementById('lSliderWrap'),
+      alphaInput: document.getElementById('alphaInput'),
+      alphaNum: document.getElementById('alphaNum'),
+      alphaRadLabel: document.getElementById('alphaRadLabel'),
+      alphaGroup: document.getElementById('alphaGroup'),
+      emfInput: document.getElementById('emfInput'),
+      emfNum: document.getElementById('emfNum'),
+      emfGroup: document.getElementById('emfGroup'),
+      lsInput: document.getElementById('lsInput'),
+      lsNum: document.getElementById('lsNum'),
+      lsGroup: document.getElementById('lsGroup'),
+      drlCheck: document.getElementById('drlCheck'),
+      drlLabel: document.getElementById('drlLabel'),
+      drlGroup: document.getElementById('drlGroup'),
+      p2ModeSelect: document.getElementById('p2ModeSelect'),
+      p2ModeGroup: document.getElementById('p2ModeGroup'),
+      resetPresetBtn: document.getElementById('resetPresetBtn'),
+      schematicBox: document.getElementById('schematicBox'),
+      topoBadge: document.getElementById('topoBadge'),
+      formulaBox: document.getElementById('formulaBox'),
+      kpiGrid: document.getElementById('kpiGrid'),
+      subMetricsBar: document.getElementById('subMetricsBar'),
+      vthTitlePart: document.getElementById('vthTitlePart')
+    };
+
+    // Chart instances
+    let charts = {};
+
+    function formatRadLabel(deg) {
+      const common = { 0: '0', 30: 'π/6', 45: 'π/4', 60: 'π/3', 90: 'π/2', 120: '2π/3', 135: '3π/4', 150: '5π/6', 180: 'π' };
+      if (common[deg] !== undefined) return `(${common[deg]})`;
+      return `(${(deg * Math.PI / 180).toFixed(2)} rad)`;
+    }
+
+    function syncControlsFromState() {
+      els.vmaxInput.value = Math.min(600, state.vmax);
+      els.vmaxNum.value = state.vmax;
+      els.veffBadge.innerHTML = `V<sub>eff</sub>=${(state.vmax / Math.SQRT2).toFixed(1)}V`;
+
+      els.freqInput.value = Math.min(200, state.freq);
+      els.freqNum.value = state.freq;
+
+      els.rInput.value = Math.min(200, state.R);
+      els.rNum.value = state.R;
+
+      els.lInfCheck.checked = state.lInf;
+      els.lSliderWrap.style.opacity = state.lInf ? '0.4' : '1';
+      els.lSliderWrap.style.pointerEvents = state.lInf ? 'none' : 'auto';
+      els.lInput.value = Math.min(500, state.L);
+      els.lNum.value = state.L;
+
+      els.alphaInput.value = state.alpha;
+      els.alphaNum.value = state.alpha;
+      els.alphaRadLabel.textContent = formatRadLabel(state.alpha);
+
+      els.emfInput.value = Math.min(400, state.E);
+      els.emfNum.value = state.E;
+
+      els.lsInput.value = Math.min(50, state.ls);
+      els.lsNum.value = state.ls;
+
+      els.drlCheck.checked = state.drl;
+      els.drlLabel.textContent = state.drl ? 'مُفعّل (مع DRL)' : 'مُعطّل (بدون DRL)';
+
+      els.p2ModeSelect.value = state.p2Mode;
+
+      // Visibility per topology
+      els.alphaGroup.style.display = (state.topo === 'p2_mixte' || state.topo === 'pd2_mixte') ? 'block' : 'none';
+      els.emfGroup.style.display = (state.topo === 'pd2_rle' || state.topo === 'pd2_mixte') ? 'block' : 'none';
+      els.lsGroup.style.display = (state.topo === 'p2_mixte') ? 'block' : 'none';
+      els.drlGroup.style.display = (state.topo === 'p1_rl') ? 'flex' : 'none';
+      els.p2ModeGroup.style.display = (state.topo === 'pd2_p2_rl') ? 'flex' : 'none';
+
+      // Tab styling
+      document.querySelectorAll('.topo-btn').forEach(btn => {
+        const active = btn.dataset.topo === state.topo;
+        btn.className = active
+          ? 'topo-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition border bg-sky-500/20 border-sky-400 text-sky-300 shadow-sm'
+          : 'topo-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition border bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white';
+      });
+    }
+
+    // Core Physics & Waveform Engine
+    function simulateCircuit() {
+      const Vmax = Math.max(1, Number(state.vmax) || 1);
+      const f = Math.max(1, Number(state.freq) || 50);
+      const w = 2 * Math.PI * f;
+      const R = Math.max(0.1, Number(state.R) || 1);
+      const L_H = Math.max(0, Number(state.L) || 0) / 1000; // H
+      const E = Math.max(0, Number(state.E) || 0);
+      const alphaRad = ((Number(state.alpha) || 0) * Math.PI) / 180;
+      const Ls_H = Math.max(0, Number(state.ls) || 0) / 1000;
+
+      // Simulate 8 periods of 2*PI with 360 steps per period (1 deg resolution) for exact steady state
+      const stepsPerPeriod = 360;
+      const totalPeriods = 8;
+      const dTheta = (2 * Math.PI) / stepsPerPeriod;
+      const dt = dTheta / w;
+
+      const displaySteps = Math.round(1.5 * stepsPerPeriod); // [0, 3*PI] = 540 points
+      const startIdx = (totalPeriods - 2) * stepsPerPeriod; // start at even 2*PI multiple so sin(theta) starts at 0
+
+      // Arrays for steady-state 1 full period [0, 2*PI] metrics + 1.5 periods [0, 3*PI] display
+      const thetas = [];
+      const vsArr = [];
+      const vchArr = [];
+      const ichArr = [];
+      const isrcArr = [];
+      const id1Arr = [];
+      const ith1Arr = [];
+      const vd1Arr = [];
+      const vth1Arr = [];
+
+      let iCurr = 0;
+
+      // Pre-compute analytical I0 for L -> infinity cases
+      let vchMoyInf = 0;
+      let deltaUch = 0;
+      if (state.topo === 'p2_mixte') {
+        const v0 = (Vmax / Math.PI) * (1 + Math.cos(alphaRad));
+        const i0_ideal = v0 / R;
+        deltaUch = (w * Ls_H * i0_ideal) / Math.PI;
+        vchMoyInf = Math.max(0, v0 - deltaUch);
+      } else if (state.topo === 'pd2_mixte') {
+        vchMoyInf = (Vmax / Math.PI) * (1 + Math.cos(alphaRad));
+      } else if (state.topo === 'pd2_rle' || state.topo === 'pd2_p2_rl') {
+        vchMoyInf = (2 * Vmax) / Math.PI;
+      } else if (state.topo === 'p1_rl') {
+        vchMoyInf = state.drl ? (Vmax / Math.PI) : (Vmax / Math.PI);
+      }
+
+      const i0Inf = Math.max(0, (vchMoyInf - E) / R);
+
+      // Helper for single step evaluation
+      function evalStep(theta, iState, updateODE) {
+        const mod = ((theta % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        const u1 = Vmax * Math.sin(theta);
+        const u2 = -u1;
+        let vs = u1;
+        let vch = 0;
+        let iNext = iState;
+        let isrc = 0;
+        let id1 = 0;
+        let ith1 = 0;
+        let vd1 = 0;
+        let vth1 = 0;
+
+        if (state.topo === 'p2_mixte') {
+          if (state.lInf) {
+            iNext = i0Inf;
+            if (mod >= alphaRad && mod < Math.PI) {
+              // Th1 conducts u1
+              vch = u1;
+              ith1 = iNext;
+              id1 = 0;
+              vth1 = 0;
+              vd1 = u2 - u1; // -2*Vmax*sin(theta)
+              isrc = iNext;
+            } else {
+              // D1 conducts u2
+              vch = u2;
+              ith1 = 0;
+              id1 = iNext;
+              vd1 = 0;
+              vth1 = u1 - u2; // +2*Vmax*sin(theta)
+              isrc = -iNext;
+            }
+          } else {
+            // Finite L or L=0
+            let condTh1 = false;
+            let condD1 = false;
+            if (mod >= alphaRad && mod < Math.PI) {
+              condTh1 = true;
+            } else if (mod >= Math.PI && mod < 2 * Math.PI) {
+              condD1 = true;
+            } else if (iState > 1e-4) {
+              condD1 = true;
+            }
+
+            const vDrive = condTh1 ? u1 : (condD1 ? u2 : 0);
+            if (L_H <= 1e-6) {
+              iNext = Math.max(0, vDrive / R);
+            } else if (updateODE) {
+              const k1 = (vDrive - R * iState) / L_H;
+              const iMid = Math.max(0, iState + 0.5 * dt * k1);
+              const k2 = (vDrive - R * iMid) / L_H;
+              iNext = Math.max(0, iState + dt * k2);
+            }
+            if (!condTh1 && !condD1 && iNext <= 1e-4) {
+              vch = 0;
+              ith1 = 0; id1 = 0; isrc = 0;
+              vd1 = u2; vth1 = u1;
+            } else if (condTh1) {
+              vch = u1;
+              ith1 = iNext; id1 = 0; isrc = iNext;
+              vth1 = 0; vd1 = u2 - u1;
+            } else {
+              vch = u2;
+              ith1 = 0; id1 = iNext; isrc = -iNext;
+              vd1 = 0; vth1 = u1 - u2;
+            }
+          }
+          // Apply Ls visual drop note (idealized commutation notch if Ls > 0 and L->inf)
+          if (state.lInf && Ls_H > 0 && i0Inf > 0) {
+            const mu = Math.min(0.45, Math.acos(Math.max(-1, Math.cos(alphaRad) - (w * Ls_H * i0Inf) / Vmax)) - alphaRad);
+            if ((mod >= alphaRad && mod < alphaRad + mu) || (mod >= Math.PI && mod < Math.PI + mu)) {
+              vch = 0;
+            }
+          }
+        }
+        else if (state.topo === 'pd2_rle') {
+          const vAbs = Math.abs(u1);
+          if (state.lInf) {
+            iNext = i0Inf;
+            vch = vAbs;
+            if (u1 >= 0) {
+              id1 = iNext; vd1 = 0; isrc = iNext;
+            } else {
+              id1 = 0; vd1 = u1; isrc = -iNext;
+            }
+          } else if (L_H <= 1e-6) {
+            // Pure R-E
+            if (vAbs > E) {
+              vch = vAbs;
+              iNext = (vAbs - E) / R;
+              if (u1 >= 0) {
+                id1 = iNext; vd1 = 0; isrc = iNext;
+              } else {
+                id1 = 0; vd1 = u1; isrc = -iNext;
+              }
+            } else {
+              vch = E;
+              iNext = 0;
+              id1 = 0;
+              isrc = 0;
+              vd1 = (u1 - E) / 2;
+            }
+          } else {
+            // Finite L (R-L-E)
+            if (iState > 1e-4 || vAbs > E) {
+              if (updateODE) {
+                const k1 = (vAbs - E - R * iState) / L_H;
+                const iMid = Math.max(0, iState + 0.5 * dt * k1);
+                const k2 = (vAbs - E - R * iMid) / L_H;
+                iNext = Math.max(0, iState + dt * k2);
+              }
+              if (iNext > 1e-4 || vAbs > E) {
+                vch = vAbs;
+                if (u1 >= 0) {
+                  id1 = iNext; vd1 = 0; isrc = iNext;
+                } else {
+                  id1 = 0; vd1 = u1; isrc = -iNext;
+                }
+              } else {
+                vch = E; iNext = 0; id1 = 0; isrc = 0; vd1 = (u1 - E) / 2;
+              }
+            } else {
+              vch = E; iNext = 0; id1 = 0; isrc = 0; vd1 = (u1 - E) / 2;
+            }
+          }
+        }
+        else if (state.topo === 'pd2_mixte') {
+          let vDrive = 0;
+          let activePos = false;
+          let activeNeg = false;
+          let freewheel = false;
+
+          if (mod >= alphaRad && mod < Math.PI) {
+            activePos = true; vDrive = u1;
+          } else if (mod >= Math.PI + alphaRad && mod < 2 * Math.PI) {
+            activeNeg = true; vDrive = -u1;
+          } else {
+            freewheel = true; vDrive = 0;
+          }
+
+          if (state.lInf) {
+            iNext = i0Inf;
+            vch = vDrive;
+            if (activePos) {
+              ith1 = iNext; id1 = 0; isrc = iNext; vth1 = 0; vd1 = -u1;
+            } else if (activeNeg) {
+              ith1 = 0; id1 = iNext; isrc = -iNext; vth1 = u1; vd1 = 0;
+            } else {
+              // Freewheeling through Th1+D1 or Th2+D2
+              if (mod < alphaRad) {
+                ith1 = 0; id1 = iNext; isrc = 0; vth1 = u1; vd1 = 0;
+              } else {
+                ith1 = iNext; id1 = 0; isrc = 0; vth1 = 0; vd1 = -u1;
+              }
+            }
+          } else {
+            if (L_H <= 1e-6) {
+              iNext = Math.max(0, (vDrive - E) / R);
+            } else if (updateODE) {
+              const k1 = (vDrive - E - R * iState) / L_H;
+              const iMid = Math.max(0, iState + 0.5 * dt * k1);
+              const k2 = (vDrive - E - R * iMid) / L_H;
+              iNext = Math.max(0, iState + dt * k2);
+            }
+            if (iNext <= 1e-4 && vDrive <= E) {
+              vch = E; iNext = 0; ith1 = 0; id1 = 0; isrc = 0;
+              vd1 = (u1 - E) / 2; vth1 = (u1 - E) / 2;
+            } else {
+              vch = vDrive;
+              if (activePos) { ith1 = iNext; id1 = 0; isrc = iNext; vth1 = 0; vd1 = -u1; }
+              else if (activeNeg) { ith1 = 0; id1 = iNext; isrc = -iNext; vth1 = u1; vd1 = 0; }
+              else { isrc = 0; ith1 = mod < Math.PI ? 0 : iNext; id1 = mod < Math.PI ? iNext : 0; vd1 = 0; vth1 = u1; }
+            }
+          }
+        }
+        else if (state.topo === 'p1_rl') {
+          if (state.lInf) {
+            iNext = i0Inf;
+            vch = state.drl ? Math.max(0, u1) : u1;
+            if (u1 >= 0) { id1 = iNext; isrc = iNext; vd1 = 0; }
+            else { id1 = state.drl ? 0 : iNext; isrc = state.drl ? 0 : iNext; vd1 = state.drl ? u1 : 0; }
+          } else {
+            const condPos = u1 >= 0;
+            let vDrive = 0;
+            let d1On = false;
+            if (state.drl) {
+              if (condPos) { vDrive = u1; d1On = true; }
+              else { vDrive = 0; d1On = false; }
+            } else {
+              if (condPos || iState > 1e-4) { vDrive = u1; d1On = true; }
+              else { vDrive = 0; d1On = false; }
+            }
+
+            if (L_H <= 1e-6) {
+              iNext = Math.max(0, vDrive / R);
+            } else if (updateODE) {
+              const k1 = (vDrive - R * iState) / L_H;
+              const iMid = Math.max(0, iState + 0.5 * dt * k1);
+              const k2 = (vDrive - R * iMid) / L_H;
+              iNext = Math.max(0, iState + dt * k2);
+            }
+
+            if (iNext <= 1e-4 && !condPos) {
+              iNext = 0; vch = 0; id1 = 0; isrc = 0; vd1 = u1;
+            } else if (d1On) {
+              vch = u1; id1 = iNext; isrc = iNext; vd1 = 0;
+            } else {
+              // DRL conducting
+              vch = 0; id1 = 0; isrc = 0; vd1 = u1;
+            }
+          }
+        }
+        else if (state.topo === 'pd2_p2_rl') {
+          const vAbs = Math.abs(u1);
+          const isP2 = state.p2Mode === 'p2';
+          if (state.lInf) {
+            iNext = i0Inf;
+          } else if (L_H <= 1e-6) {
+            iNext = vAbs / R;
+          } else if (updateODE) {
+            const k1 = (vAbs - R * iState) / L_H;
+            const iMid = Math.max(0, iState + 0.5 * dt * k1);
+            const k2 = (vAbs - R * iMid) / L_H;
+            iNext = Math.max(0, iState + dt * k2);
+          }
+          vch = vAbs;
+          if (u1 >= 0) {
+            id1 = iNext; isrc = iNext; vd1 = 0;
+          } else {
+            id1 = 0; isrc = -iNext; vd1 = isP2 ? 2 * u1 : u1;
+          }
+        }
+
+        return { vs, vch, iNext, isrc, id1, ith1, vd1, vth1 };
+      }
+
+      // Run simulation
+      for (let k = 0; k < totalPeriods * stepsPerPeriod; k++) {
+        const theta = k * dTheta;
+        const res = evalStep(theta, iCurr, true);
+        iCurr = res.iNext;
+
+        if (k >= startIdx && k <= startIdx + displaySteps) {
+          thetas.push(theta - startIdx * dTheta);
+          vsArr.push(res.vs);
+          vchArr.push(res.vch);
+          ichArr.push(res.iNext);
+          isrcArr.push(res.isrc);
+          id1Arr.push(res.id1);
+          ith1Arr.push(res.ith1);
+          vd1Arr.push(res.vd1);
+          vth1Arr.push(res.vth1);
+        }
+      }
+
+      // Compute exact metrics over 1 full steady-state period [0, 2*PI] = first stepsPerPeriod samples
+      const nPeriod = stepsPerPeriod;
+      let sumVch = 0, sumVch2 = 0;
+      let sumIch = 0, sumIch2 = 0;
+      let sumIsrc2 = 0;
+      let sumId1 = 0, sumId12 = 0;
+      let sumIth1 = 0, sumIth12 = 0;
+      let minVd1 = 0, minVth1 = 0;
+
+      for (let j = 0; j < nPeriod; j++) {
+        const v = vchArr[j];
+        const ic = ichArr[j];
+        const isr = isrcArr[j];
+        const id = id1Arr[j];
+        const ith = ith1Arr[j];
+        sumVch += v; sumVch2 += v * v;
+        sumIch += ic; sumIch2 += ic * ic;
+        sumIsrc2 += isr * isr;
+        sumId1 += id; sumId12 += id * id;
+        sumIth1 += ith; sumIth12 += ith * ith;
+        if (vd1Arr[j] < minVd1) minVd1 = vd1Arr[j];
+        if (vth1Arr[j] < minVth1) minVth1 = vth1Arr[j];
+      }
+
+      const VchMoy = (state.topo === 'p2_mixte' && state.lInf && Ls_H > 0)
+        ? vchMoyInf
+        : sumVch / nPeriod;
+      const VchEff = Math.sqrt(sumVch2 / nPeriod);
+      const IchMoy = (state.topo === 'p2_mixte' && state.lInf && Ls_H > 0)
+        ? Math.max(0, VchMoy / R)
+        : sumIch / nPeriod;
+      const IchEff = Math.sqrt(sumIch2 / nPeriod);
+      const IsrcEff = Math.sqrt(sumIsrc2 / nPeriod);
+      const Id1Moy = sumId1 / nPeriod;
+      const Id1Eff = Math.sqrt(sumId12 / nPeriod);
+      const Ith1Moy = sumIth1 / nPeriod;
+      const Ith1Eff = Math.sqrt(sumIth12 / nPeriod);
+
+      const F = VchMoy > 1e-4 ? VchEff / VchMoy : 0;
+      const tau = F >= 1 ? Math.sqrt(F * F - 1) : 0;
+
+      return {
+        thetas, vsArr, vchArr, ichArr, isrcArr, id1Arr, ith1Arr, vd1Arr, vth1Arr,
+        metrics: {
+          VchMoy, VchEff, IchMoy, IchEff, IsrcEff,
+          Id1Moy, Id1Eff, Ith1Moy, Ith1Eff,
+          Vd1InvMax: minVd1, Vth1InvMax: minVth1,
+          F, tau, deltaUch
+        }
+      };
+    }
+
+    function renderKPIs(m) {
+      const hasTh = state.topo === 'p2_mixte' || state.topo === 'pd2_mixte';
+      const cards = [
+        { label: 'الجهد المتوسط', sym: 'V<sub>ch moy</sub>', val: `${m.VchMoy.toFixed(2)} V`, color: 'border-amber-500/40 bg-amber-500/10 text-amber-300' },
+        { label: 'الجهد الفعال', sym: 'V<sub>ch eff</sub>', val: `${m.VchEff.toFixed(2)} V`, color: 'border-sky-500/40 bg-sky-500/10 text-sky-300' },
+        { label: 'التيار المتوسط', sym: 'I<sub>ch moy</sub>', val: `${m.IchMoy.toFixed(2)} A`, color: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' },
+        { label: 'التيار الفعال', sym: 'I<sub>ch eff</sub>', val: `${m.IchEff.toFixed(2)} A`, color: 'border-teal-500/40 bg-teal-500/10 text-teal-300' },
+        { label: 'تيار المصدر الفعال', sym: 'I<sub>s eff</sub>', val: `${m.IsrcEff.toFixed(2)} A`, color: 'border-violet-500/40 bg-violet-500/10 text-violet-300' }
+      ];
+
+      els.kpiGrid.innerHTML = cards.map(c => `
+        <div class="rounded-2xl border ${c.color} p-3.5 flex flex-col justify-between">
+          <div class="flex items-center justify-between text-xs text-slate-300 mb-1">
+            <span>${c.label}</span>
+            <span class="ltr-num font-semibold opacity-90">${c.sym}</span>
+          </div>
+          <div class="ltr-num text-xl sm:text-2xl font-extrabold tracking-tight">${c.val}</div>
+        </div>
+      `).join('');
+
+      const subItems = [
+        `<span class="text-slate-300">تيار الديود <span class="ltr-num text-cyan-300">I<sub>D1 moy</sub> = ${m.Id1Moy.toFixed(2)} A</span> | <span class="ltr-num text-cyan-300 font-bold">I<sub>D1 eff</sub> = ${m.Id1Eff.toFixed(2)} A</span></span>`,
+        hasTh ? `<span class="text-slate-300">تيار الثايرستور <span class="ltr-num text-orange-300">I<sub>Th1 moy</sub> = ${m.Ith1Moy.toFixed(2)} A</span> | <span class="ltr-num text-orange-300 font-bold">I<sub>Th1 eff</sub> = ${m.Ith1Eff.toFixed(2)} A</span></span>` : '',
+        `<span class="text-slate-300">أقصى جهد عكسي <span class="ltr-num text-rose-300 font-bold">V<sub>D1 inv-max</sub> = ${m.Vd1InvMax.toFixed(1)} V</span></span>`,
+        hasTh ? `<span class="text-slate-300"><span class="ltr-num text-orange-300 font-bold">V<sub>Th1 inv-max</sub> = ${m.Vth1InvMax.toFixed(1)} V</span></span>` : '',
+        `<span class="text-slate-300">عامل الشكل <span class="ltr-num text-white font-semibold">F = ${m.F.toFixed(3)}</span> | نسبة التموج <span class="ltr-num text-white font-semibold">τ = ${(m.tau * 100).toFixed(1)}%</span></span>`,
+        (state.topo === 'p2_mixte' && state.ls > 0) ? `<span class="text-violet-300 ltr-num font-bold">ΔU<sub>ch</sub>(L<sub>s</sub>) = ${m.deltaUch.toFixed(2)} V</span>` : ''
+      ].filter(Boolean);
+
+      els.subMetricsBar.innerHTML = subItems.join('<span class="text-slate-700 hidden sm:inline">•</span>');
+    }
+
+    function renderSchematicAndFormulas() {
+      const Vmax = state.vmax;
+      const R = state.R;
+      const Ltxt = state.lInf ? 'L → ∞' : `L=${state.L}mH`;
+      const Etxt = state.E > 0 ? `E=${state.E}V` : '';
+      const alphaTxt = `α=${state.alpha}°`;
+
+      let svg = '';
+      let formulas = '';
+      els.topoBadge.textContent = PRESETS[state.topo].name.split(':')[0];
+
+      if (state.topo === 'p2_mixte') {
+        svg = `<svg viewBox="0 0 320 175" class="w-full max-w-[300px] h-auto text-slate-200" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M25,40 Q35,45 25,50 Q35,55 25,60 Q35,65 25,70 Q35,75 25,80 Q35,85 25,90 Q35,95 25,100 Q35,105 25,110" stroke="#94a3b8"/>
+          <line x1="48" y1="30" x2="48" y2="120" stroke="#64748b" stroke-width="2"/>
+          <path d="M62,35 Q52,42 62,49 Q52,56 62,63 Q52,70 62,77" stroke="#38bdf8"/>
+          <path d="M62,77 Q52,84 62,91 Q52,98 62,105 Q52,112 62,119" stroke="#38bdf8"/>
+          <circle cx="62" cy="77" r="2.5" fill="#38bdf8"/>
+          <line x1="62" y1="35" x2="125" y2="35"/><line x1="62" y1="119" x2="125" y2="119"/>
+          <!-- Th1 -->
+          <polygon points="125,27 125,43 142,35" fill="#fb923c" stroke="#fb923c"/>
+          <line x1="142" y1="26" x2="142" y2="44" stroke="#fb923c"/>
+          <line x1="142" y1="26" x2="150" y2="18" stroke="#fb923c"/>
+          <text x="122" y="18" fill="#fb923c" stroke="none" font-size="11" font-weight="bold">Th₁ (${alphaTxt})</text>
+          <!-- D1 -->
+          <polygon points="125,111 125,127 142,119" fill="#22d3ee" stroke="#22d3ee"/>
+          <line x1="142" y1="110" x2="142" y2="128" stroke="#22d3ee"/>
+          <text x="126" y="143" fill="#22d3ee" stroke="none" font-size="11" font-weight="bold">D₁</text>
+          <!-- Common cathode & Load -->
+          <line x1="142" y1="35" x2="295" y2="35"/><line x1="142" y1="119" x2="295" y2="119"/>
+          <line x1="295" y1="35" x2="295" y2="119"/>
+          <line x1="62" y1="77" x2="180" y2="77"/>
+          <rect x="180" y="69" width="38" height="16" rx="2" fill="#1e293b" stroke="#f8fafc"/>
+          <text x="183" y="63" fill="#e2e8f0" stroke="none" font-size="10">R=${R}Ω</text>
+          <path d="M218,77 Q225,65 232,77 Q239,65 246,77 Q253,65 260,77" stroke="#a78bfa"/>
+          <text x="220" y="63" fill="#a78bfa" stroke="none" font-size="10">${Ltxt}</text>
+          <line x1="260" y1="77" x2="295" y2="77"/>
+          <text x="68" y="57" fill="#38bdf8" stroke="none" font-size="10">u₁=${Vmax}sinωt</text>
+          <text x="68" y="102" fill="#38bdf8" stroke="none" font-size="10">u₂=-${Vmax}sinωt</text>
+        </svg>`;
+        formulas = `
+          <div>• U<sub>ch moy</sub> = (V<sub>max</sub> / π) · (1 + cos α)</div>
+          <div>• I<sub>ch moy</sub> = U<sub>ch moy</sub> / R</div>
+          <div>• I<sub>Th1 eff</sub> = I<sub>0</sub> · √((π - α) / 2π)</div>
+          <div>• I<sub>D1 eff</sub> = I<sub>0</sub> · √((π + α) / 2π)</div>
+          <div>• ΔU<sub>ch</sub> = (ω · L<sub>s</sub> · I<sub>ch moy</sub>) / π</div>
+        `;
+      } else if (state.topo === 'pd2_rle' || state.topo === 'pd2_p2_rl') {
+        const isP2 = state.topo === 'pd2_p2_rl' && state.p2Mode === 'p2';
+        svg = `<svg viewBox="0 0 320 170" class="w-full max-w-[300px] h-auto text-slate-200" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="42" cy="85" r="18" stroke="#38bdf8"/>
+          <path d="M33,85 Q38,76 42,85 Q46,94 51,85" stroke="#38bdf8"/>
+          <text x="15" y="118" fill="#38bdf8" stroke="none" font-size="10">Vmax=${Vmax}V</text>
+          <!-- Bridge -->
+          <polygon points="105,65 120,65 112.5,50" fill="#22d3ee" stroke="#22d3ee"/><line x1="104" y1="50" x2="121" y2="50" stroke="#22d3ee"/>
+          <polygon points="105,120 120,120 112.5,105" fill="#64748b" stroke="#64748b"/><line x1="104" y1="105" x2="121" y2="105" stroke="#64748b"/>
+          <polygon points="155,65 170,65 162.5,50" fill="#64748b" stroke="#64748b"/><line x1="154" y1="50" x2="171" y2="50" stroke="#64748b"/>
+          <polygon points="155,120 170,120 162.5,105" fill="#64748b" stroke="#64748b"/><line x1="154" y1="105" x2="171" y2="105" stroke="#64748b"/>
+          <line x1="112.5" y1="35" x2="112.5" y2="135"/><line x1="162.5" y1="35" x2="162.5" y2="135"/>
+          <line x1="112.5" y1="35" x2="255" y2="35"/><line x1="112.5" y1="135" x2="255" y2="135"/>
+          <line x1="60" y1="85" x2="112.5" y2="85"/><line x1="60" y1="85" x2="60" y2="152"/><line x1="60" y1="152" x2="162.5" y2="152"/><line x1="162.5" y1="152" x2="162.5" y2="85"/>
+          <!-- Load -->
+          <rect x="247" y="48" width="16" height="32" rx="2" fill="#1e293b" stroke="#f8fafc"/>
+          <text x="270" y="68" fill="#e2e8f0" stroke="none" font-size="10">R=${R}Ω</text>
+          <text x="270" y="90" fill="#a78bfa" stroke="none" font-size="10">${Ltxt}</text>
+          <text x="270" y="112" fill="#fb7185" stroke="none" font-size="10">${Etxt}</text>
+          <line x1="255" y1="35" x2="255" y2="48"/><line x1="255" y1="80" x2="255" y2="135"/>
+          <text x="90" y="55" fill="#22d3ee" stroke="none" font-size="10">D₁</text>
+          <text x="174" y="55" fill="#94a3b8" stroke="none" font-size="10">D₃</text>
+          <text x="180" y="25" fill="#38bdf8" stroke="none" font-size="10">${isP2 ? 'P2 (Point milieu)' : 'PD2 (Pont de Graëtz)'}</text>
+        </svg>`;
+        formulas = state.topo === 'pd2_rle' ? `
+          <div>• θ<sub>e</sub> = arcsin(E / V<sub>max</sub>)</div>
+          <div>• R-E (L=0): V<sub>s</sub>=|v| إذا |v|&gt;E و إلا V<sub>s</sub>=E</div>
+          <div>• R-L-E (L→∞): V<sub>s moy</sub> = 2V<sub>max</sub> / π</div>
+          <div>• V<sub>eff</sub> = V<sub>max</sub> / √2 , F = V<sub>eff</sub> / V<sub>moy</sub></div>
+          <div>• τ = √(F² - 1)</div>
+        ` : `
+          <div>• V<sub>ch moy</sub> = 2V<sub>max</sub> / π</div>
+          <div>• V<sub>ch eff</sub> = V<sub>max</sub> / √2</div>
+          <div>• V<sub>D inv-max</sub> = ${isP2 ? '-2·V<sub>max</sub> (P2)' : '-V<sub>max</sub> (PD2)'}</div>
+          <div>• I<sub>ch moy</sub> = V<sub>ch moy</sub> / R</div>
+        `;
+      } else if (state.topo === 'pd2_mixte') {
+        svg = `<svg viewBox="0 0 320 165" class="w-full max-w-[300px] h-auto text-slate-200" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="42" cy="85" r="18" stroke="#38bdf8"/>
+          <text x="15" y="118" fill="#38bdf8" stroke="none" font-size="10">Vmax=${Vmax}V</text>
+          <polygon points="105,65 120,65 112.5,50" fill="#fb923c" stroke="#fb923c"/><line x1="104" y1="50" x2="121" y2="50" stroke="#fb923c"/>
+          <polygon points="155,65 170,65 162.5,50" fill="#fb923c" stroke="#fb923c"/><line x1="154" y1="50" x2="171" y2="50" stroke="#fb923c"/>
+          <polygon points="105,120 120,120 112.5,105" fill="#22d3ee" stroke="#22d3ee"/><line x1="104" y1="105" x2="121" y2="105" stroke="#22d3ee"/>
+          <polygon points="155,120 170,120 162.5,105" fill="#22d3ee" stroke="#22d3ee"/><line x1="154" y1="105" x2="171" y2="105" stroke="#22d3ee"/>
+          <line x1="112.5" y1="35" x2="112.5" y2="135"/><line x1="162.5" y1="35" x2="162.5" y2="135"/>
+          <line x1="112.5" y1="35" x2="255" y2="35"/><line x1="112.5" y1="135" x2="255" y2="135"/>
+          <line x1="60" y1="85" x2="112.5" y2="85"/>
+          <rect x="247" y="55" width="16" height="32" rx="2" fill="#1e293b" stroke="#f8fafc"/>
+          <line x1="255" y1="35" x2="255" y2="55"/><line x1="255" y1="87" x2="255" y2="135"/>
+          <text x="86" y="55" fill="#fb923c" stroke="none" font-size="10">Th₁</text>
+          <text x="174" y="55" fill="#fb923c" stroke="none" font-size="10">Th₂</text>
+          <text x="88" y="116" fill="#22d3ee" stroke="none" font-size="10">D₁</text>
+          <text x="174" y="116" fill="#22d3ee" stroke="none" font-size="10">D₂</text>
+          <text x="270" y="72" fill="#e2e8f0" stroke="none" font-size="10">R=${R}Ω</text>
+          <text x="270" y="92" fill="#a78bfa" stroke="none" font-size="10">${Ltxt}</text>
+          <text x="180" y="24" fill="#34d399" stroke="none" font-size="10">PD2 Mixte (${alphaTxt})</text>
+        </svg>`;
+        formulas = `
+          <div>• V<sub>ch moy</sub> = (V<sub>max</sub> / π) · (1 + cos α)</div>
+          <div>• I<sub>ch moy</sub> = (V<sub>ch moy</sub> - E) / R</div>
+          <div>• دوران حر تلقائي عبر (Th₁,D₁) و (Th₂,D₂)</div>
+        `;
+      } else {
+        svg = `<svg viewBox="0 0 320 160" class="w-full max-w-[300px] h-auto text-slate-200" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="42" cy="80" r="18" stroke="#38bdf8"/>
+          <text x="14" y="114" fill="#38bdf8" stroke="none" font-size="10">Vmax=${Vmax}V</text>
+          <line x1="42" y1="35" x2="42" y2="62"/><line x1="42" y1="98" x2="42" y2="125"/>
+          <line x1="42" y1="35" x2="115" y2="35"/>
+          <polygon points="115,27 115,43 132,35" fill="#22d3ee" stroke="#22d3ee"/><line x1="132" y1="26" x2="132" y2="44" stroke="#22d3ee"/>
+          <text x="116" y="20" fill="#22d3ee" stroke="none" font-size="10">D₁</text>
+          <line x1="132" y1="35" x2="255" y2="35"/><line x1="42" y1="125" x2="255" y2="125"/>
+          ${state.drl ? `<line x1="175" y1="35" x2="175" y2="125" stroke="#34d399" stroke-dasharray="3,2"/><polygon points="168,85 182,85 175,70" fill="#34d399" stroke="#34d399"/><text x="186" y="84" fill="#34d399" stroke="none" font-size="10">DRL</text>` : ''}
+          <rect x="247" y="55" width="16" height="32" rx="2" fill="#1e293b" stroke="#f8fafc"/>
+          <line x1="255" y1="35" x2="255" y2="55"/><line x1="255" y1="87" x2="255" y2="125"/>
+          <text x="270" y="72" fill="#e2e8f0" stroke="none" font-size="10">R=${R}Ω</text>
+          <text x="270" y="92" fill="#a78bfa" stroke="none" font-size="10">${Ltxt}</text>
+        </svg>`;
+        formulas = `
+          <div>• ${state.drl ? 'مع DRL: V<sub>ch moy</sub> = V<sub>max</sub> / π' : 'بدون DRL: استمرار التوصيل بعد π حتى I=0'}</div>
+          <div>• ${state.drl ? 'مع DRL: V<sub>ch eff</sub> = V<sub>max</sub> / 2' : 'L(di/dt) + R·i = V<sub>max</sub>·sin(ωt)'}</div>
+          <div>• V<sub>D1 inv-max</sub> = -V<sub>max</sub></div>
+        `;
+      }
+
+      els.schematicBox.innerHTML = svg;
+      els.formulaBox.innerHTML = formulas;
+    }
+
+    function makeChartOptions(yLabel) {
+      return {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: {
+            labels: { color: '#cbd5e1', font: { family: 'Tajawal, Inter', size: 11 }, boxWidth: 14 }
+          },
+          tooltip: {
+            backgroundColor: 'rgba(15, 23, 42, 0.95)',
+            borderColor: '#334155',
+            borderWidth: 1,
+            titleColor: '#38bdf8',
+            bodyColor: '#f1f5f9',
+            callbacks: {
+              title: (items) => {
+                if (!items.length) return '';
+                const rad = parseFloat(items[0].label);
+                return `ωt = ${rad.toFixed(2)} rad (${(rad * 180 / Math.PI).toFixed(0)}°)`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            type: 'linear',
+            min: 0,
+            max: 3 * Math.PI,
+            ticks: {
+              color: '#94a3b8',
+              stepSize: Math.PI / 2,
+              callback: (val) => {
+                const eps = 0.05;
+                if (Math.abs(val) < eps) return '0';
+                if (Math.abs(val - Math.PI / 2) < eps) return 'π/2';
+                if (Math.abs(val - Math.PI) < eps) return 'π';
+                if (Math.abs(val - 1.5 * Math.PI) < eps) return '3π/2';
+                if (Math.abs(val - 2 * Math.PI) < eps) return '2π';
+                if (Math.abs(val - 2.5 * Math.PI) < eps) return '5π/2';
+                if (Math.abs(val - 3 * Math.PI) < eps) return '3π';
+                return '';
+              }
+            },
+            grid: { color: 'rgba(51, 65, 85, 0.4)' },
+            title: { display: true, text: 'ωt (rad)', color: '#94a3b8', font: { size: 11 } }
+          },
+          y: {
+            beginAtZero: true,
+            suggestedMax: yLabel.includes('A') ? 10 : undefined,
+            ticks: {
+              color: '#94a3b8',
+              callback: (val) => Number.isInteger(val) ? val : Number(val.toFixed(2))
+            },
+            grid: { color: 'rgba(51, 65, 85, 0.4)' },
+            title: { display: true, text: yLabel, color: '#94a3b8', font: { size: 11 } }
+          }
+        }
+      };
+    }
+
+    function initCharts() {
+      charts.voltage = new Chart(document.getElementById('chartVoltage'), {
+        type: 'line',
+        data: { datasets: [] },
+        options: makeChartOptions('الجهد (V)')
+      });
+      charts.current = new Chart(document.getElementById('chartCurrent'), {
+        type: 'line',
+        data: { datasets: [] },
+        options: makeChartOptions('التيار (A)')
+      });
+      charts.sourceCurrent = new Chart(document.getElementById('chartSourceCurrent'), {
+        type: 'line',
+        data: { datasets: [] },
+        options: makeChartOptions('التيار (A)')
+      });
+      charts.diodeVoltage = new Chart(document.getElementById('chartDiodeVoltage'), {
+        type: 'line',
+        data: { datasets: [] },
+        options: makeChartOptions('الجهد (V)')
+      });
+    }
+
+    function updateCharts(sim) {
+      const { thetas, vsArr, vchArr, ichArr, isrcArr, id1Arr, vd1Arr, vth1Arr, metrics } = sim;
+      const toPts = (arr) => thetas.map((x, idx) => ({ x, y: arr[idx] }));
+      const constLine = (val) => [{ x: 0, y: val }, { x: 3 * Math.PI, y: val }];
+      const hasTh = state.topo === 'p2_mixte' || state.topo === 'pd2_mixte';
+
+      // Chart 1: Voltage
+      charts.voltage.data.datasets = [
+        {
+          label: 'Vs(t) المصدر',
+          data: toPts(vsArr),
+          borderColor: 'rgba(148, 163, 184, 0.5)',
+          borderDash: [5, 4],
+          borderWidth: 1.5,
+          pointRadius: 0
+        },
+        {
+          label: 'Vch(t) الحمل',
+          data: toPts(vchArr),
+          borderColor: '#38bdf8',
+          backgroundColor: 'rgba(56, 189, 248, 0.1)',
+          fill: true,
+          borderWidth: 2.3,
+          pointRadius: 0
+        },
+        {
+          label: `Vch moy (${metrics.VchMoy.toFixed(1)}V)`,
+          data: constLine(metrics.VchMoy),
+          borderColor: '#fbbf24',
+          borderDash: [6, 3],
+          borderWidth: 2,
+          pointRadius: 0
+        }
+      ];
+      charts.voltage.update();
+
+      // Chart 2: Load Current
+      charts.current.data.datasets = [
+        {
+          label: 'Ich(t) تيار الحمل',
+          data: toPts(ichArr),
+          borderColor: '#34d399',
+          backgroundColor: 'rgba(52, 211, 153, 0.12)',
+          fill: true,
+          borderWidth: 2.3,
+          pointRadius: 0
+        },
+        {
+          label: `Ich moy (${metrics.IchMoy.toFixed(2)}A)`,
+          data: constLine(metrics.IchMoy),
+          borderColor: '#fbbf24',
+          borderDash: [6, 3],
+          borderWidth: 2,
+          pointRadius: 0
+        }
+      ];
+      charts.current.update();
+
+      // Chart 3: Source Current & Diode Current
+      charts.sourceCurrent.data.datasets = [
+        {
+          label: 'Isource(t) تيار المصدر',
+          data: toPts(isrcArr),
+          borderColor: '#a78bfa',
+          backgroundColor: 'rgba(167, 139, 250, 0.1)',
+          fill: true,
+          borderWidth: 2.2,
+          pointRadius: 0
+        },
+        {
+          label: 'ID1(t) تيار الديود الأول',
+          data: toPts(id1Arr),
+          borderColor: '#22d3ee',
+          borderDash: [4, 3],
+          borderWidth: 1.8,
+          pointRadius: 0
+        }
+      ];
+      charts.sourceCurrent.update();
+
+      // Chart 4: Diode & Thyristor Voltage
+      const dSets = [
+        {
+          label: 'VD1(t) جهد الديود الأول',
+          data: toPts(vd1Arr),
+          borderColor: '#fb7185',
+          backgroundColor: 'rgba(251, 113, 133, 0.1)',
+          fill: true,
+          borderWidth: 2.2,
+          pointRadius: 0
+        }
+      ];
+      if (hasTh) {
+        els.vthTitlePart.textContent = 'و الثايرستور VTh1(t)';
+        dSets.push({
+          label: 'VTh1(t) جهد الثايرستور',
+          data: toPts(vth1Arr),
+          borderColor: '#fb923c',
+          borderDash: [5, 3],
+          borderWidth: 1.8,
+          pointRadius: 0
+        });
+      } else {
+        els.vthTitlePart.textContent = '';
+      }
+      charts.diodeVoltage.data.datasets = dSets;
+      charts.diodeVoltage.update();
+    }
+
+    function updateAll() {
+      syncControlsFromState();
+      renderSchematicAndFormulas();
+      const sim = simulateCircuit();
+      renderKPIs(sim.metrics);
+      updateCharts(sim);
+    }
+
+    // Bind paired slider + numeric input
+    function bindPair(slider, num, key, onVal) {
+      slider.addEventListener('input', () => {
+        state[key] = parseFloat(slider.value);
+        if (onVal) onVal();
+        updateAll();
+      });
+      num.addEventListener('input', () => {
+        const v = parseFloat(num.value);
+        if (!isNaN(v)) {
+          state[key] = v;
+          if (onVal) onVal();
+          updateAll();
+        }
+      });
+    }
+
+    bindPair(els.vmaxInput, els.vmaxNum, 'vmax');
+    bindPair(els.freqInput, els.freqNum, 'freq');
+    bindPair(els.rInput, els.rNum, 'R');
+    bindPair(els.lInput, els.lNum, 'L');
+    bindPair(els.alphaInput, els.alphaNum, 'alpha');
+    bindPair(els.emfInput, els.emfNum, 'E');
+    bindPair(els.lsInput, els.lsNum, 'ls');
+
+    els.lInfCheck.addEventListener('change', () => {
+      state.lInf = els.lInfCheck.checked;
+      updateAll();
+    });
+    els.drlCheck.addEventListener('change', () => {
+      state.drl = els.drlCheck.checked;
+      updateAll();
+    });
+    els.p2ModeSelect.addEventListener('change', () => {
+      state.p2Mode = els.p2ModeSelect.value;
+      updateAll();
+    });
+
+    // Topology tabs
+    document.querySelectorAll('.topo-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const topo = btn.dataset.topo;
+        state.topo = topo;
+        Object.assign(state, PRESETS[topo]);
+        updateAll();
+      });
+    });
+
+    els.resetPresetBtn.addEventListener('click', () => {
+      Object.assign(state, PRESETS[state.topo]);
+      updateAll();
+    });
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', () => {
+      initCharts();
+      updateAll();
+    });
+  </script>
+</body>
+</html>
